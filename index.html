@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AS Broker — ระบบบัญชีอัตโนมัติ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+</head>
+<body>
+
+<!-- ═══════════════ LOADING OVERLAY ═══════════════ -->
+<div id="loading-overlay">
+  <div class="loading-box">
+    <div class="loading-spinner"></div>
+    <div id="loading-msg">กำลังโหลด…</div>
+  </div>
+</div>
+
+<!-- ═══════════════ SIDEBAR ═══════════════ -->
+<aside id="sidebar">
+  <div class="sidebar-brand">
+    <div class="sidebar-monogram">ASB</div>
+    <div class="sidebar-brand-info">
+      <div class="sidebar-title">AS Broker</div>
+      <div class="sidebar-sub">ระบบบัญชีอัตโนมัติ</div>
+    </div>
+  </div>
+
+  <nav>
+    <div class="nav-section">ภาพรวม</div>
+    <div class="nav-item active" data-page="dashboard">
+      <span class="icon">📊</span> Dashboard
+    </div>
+
+    <div class="nav-section">นำเข้าข้อมูล</div>
+    <div class="nav-item" data-page="tb">
+      <span class="icon">📥</span> Import งบทดลอง
+    </div>
+
+    <div class="nav-section">การเงิน & บัญชี</div>
+    <div class="nav-item" data-page="commission">
+      <span class="icon">💰</span> Commission Recon
+      <span class="nav-badge" id="badge-commission" style="display:none">!</span>
+    </div>
+    <div class="nav-item" data-page="ar">
+      <span class="icon">📋</span> AR Aging
+      <span class="nav-badge" id="badge-ar" style="display:none">0</span>
+    </div>
+    <div class="nav-item" data-page="trust">
+      <span class="icon">🏦</span> Trust Account
+    </div>
+    <div class="nav-item" data-page="employee">
+      <span class="icon">👤</span> Commission พนักงาน
+    </div>
+
+    <div class="nav-section">ภาษี & เอกสาร</div>
+    <div class="nav-item" data-page="vat">
+      <span class="icon">🧾</span> VAT / WHT
+    </div>
+    <div class="nav-item" data-page="docs">
+      <span class="icon">📁</span> บันทึกเอกสาร
+      <span class="nav-badge" id="badge-docs" style="display:none">0</span>
+    </div>
+
+    <div class="nav-section">ควบคุม</div>
+    <div class="nav-item" data-page="monthend">
+      <span class="icon">✅</span> Month-End Close
+    </div>
+    <div class="nav-item" data-page="master">
+      <span class="icon">⚙️</span> Master Data
+    </div>
+  </nav>
+
+  <div class="sidebar-footer">
+    <span>v1.0</span>
+    <span>·</span>
+    <span>แผนกบัญชีและการเงิน</span>
+  </div>
+</aside>
+
+<!-- ═══════════════ MAIN ═══════════════ -->
+<div id="main">
+  <header id="topbar">
+    <button class="btn-icon" id="menu-toggle" title="เมนู">☰</button>
+    <h2 id="page-title">Dashboard</h2>
+    <div class="topbar-right">
+      <span class="text-muted" id="today-date"></span>
+      <span id="cloud-status" class="cloud-status" title="สถานะการเชื่อมต่อ"></span>
+      <div class="topbar-actions">
+        <button class="btn btn-outline btn-sm" title="Sync จาก Google Sheets" onclick="manualSync()">🔄 Sync</button>
+        <button class="btn btn-outline btn-sm" title="เปิด Google Sheets" onclick="openSheets()">📊 Sheets</button>
+        <button class="btn btn-outline btn-sm" onclick="exportAllData()" title="Backup ข้อมูลทั้งหมดเป็น JSON">⬇ Backup</button>
+        <button class="btn btn-outline btn-sm" onclick="importAllData()" title="Restore ข้อมูลจาก JSON Backup">⬆ Restore</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-content">
+
+    <!-- ══ DASHBOARD ══ -->
+    <section class="page active" id="page-dashboard">
+      <div class="kpi-grid" id="kpi-grid">
+        <!-- filled by dashboard.js -->
+      </div>
+      <div class="chart-grid">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Commission รายเดือน</div>
+              <div class="card-subtitle">รายได้คาดหวัง vs รับจริง (บาท)</div>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="chart-commission"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">AR Aging Buckets</div>
+              <div class="card-subtitle">สัดส่วนลูกหนี้ตามอายุหนี้</div>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="chart-ar"></canvas></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">ปฏิทินภาษี — กำหนดส่งที่ใกล้ถึง</div>
+        </div>
+        <div class="tax-calendar" id="tax-calendar"></div>
+      </div>
+    </section>
+
+    <!-- ══ TB IMPORT ══ -->
+    <section class="page" id="page-tb">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">นำเข้างบทดลอง (Trial Balance)</div>
+            <div class="card-subtitle">อ่านไฟล์ Excel จากโปรแกรม Express อัตโนมัติ</div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-outline btn-sm" onclick="downloadTBTemplate()">📄 Template</button>
+            <button class="btn btn-primary btn-sm" onclick="exportTBData()">⬇ Export CSV</button>
+          </div>
+        </div>
+
+        <div class="upload-zone" id="tb-upload-zone" onclick="document.getElementById('tb-file').click()">
+          <div class="upload-icon">📂</div>
+          <p><strong>คลิกหรือลากไฟล์มาวางที่นี่</strong></p>
+          <p>รองรับ .xlsx / .xls จากโปรแกรม Express เท่านั้น</p>
+          <div class="upload-format-box">
+            <span>📋 งบทดลองประจำปี</span>
+            <span>·</span>
+            <span>8 คอลัมน์: Account Code, ชื่อ, Open Dr/Cr, Period Dr/Cr, Close Dr/Cr</span>
+            <span>·</span>
+            <span>ข้ามส่วน Header ของ Express อัตโนมัติ</span>
+          </div>
+          <input type="file" id="tb-file" accept=".xlsx,.xls" style="display:none" onchange="handleTBFile(this)">
+        </div>
+        <div id="tb-alert"></div>
+      </div>
+
+      <div class="card" id="tb-summary-card" style="display:none">
+        <div class="card-header">
+          <div class="card-title">สรุปงบทดลอง</div>
+          <div class="btn-group">
+            <button class="btn btn-outline btn-sm" onclick="clearTBData()">🗑 ล้างข้อมูล</button>
+          </div>
+        </div>
+        <div id="tb-summary-kpi" class="kpi-grid" style="grid-template-columns:repeat(4,1fr); margin-bottom:16px"></div>
+        <div class="table-wrap"><table id="tb-table">
+          <thead><tr>
+            <th>เลขบัญชี</th><th>ชื่อบัญชี</th><th>หมวด</th>
+            <th class="num">ยอดยกมา Dr</th><th class="num">ยอดยกมา Cr</th>
+            <th class="num">เคลื่อนไหว Dr</th><th class="num">เคลื่อนไหว Cr</th>
+            <th class="num">คงเหลือ Dr</th><th class="num">คงเหลือ Cr</th>
+            <th class="num">สุทธิ</th><th class="center">สถานะ</th>
+          </tr></thead>
+          <tbody id="tb-tbody"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ══ COMMISSION RECON ══ -->
+    <section class="page" id="page-commission">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">กระทบยอดค่านายหน้า (Commission Reconciliation)</div>
+            <div class="card-subtitle">เทียบ Commission คาดหวัง vs รับจริงจากบริษัทประกัน — แจ้งเตือนเมื่อมีผลต่าง</div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary btn-sm" onclick="openModal('modal-add-commission')">+ เพิ่มรายการ</button>
+            <button class="btn btn-outline btn-sm" onclick="exportCommissionCSV()">⬇ Export</button>
+          </div>
+        </div>
+        <div id="commission-summary" class="kpi-grid" style="grid-template-columns:repeat(3,1fr); margin-bottom:16px"></div>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>เดือน</th><th>บริษัทประกัน</th><th>ประเภท</th>
+            <th class="num">เบี้ยสุทธิ</th><th class="num">Commission คาดหวัง</th>
+            <th class="num">รับจริง</th><th class="num">ผลต่าง</th>
+            <th class="center">สถานะ</th><th></th>
+          </tr></thead>
+          <tbody id="commission-tbody"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ══ AR AGING ══ -->
+    <section class="page" id="page-ar">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">AR Aging — ลูกหนี้ค้างชำระ</div>
+            <div class="card-subtitle">ติดตามอายุหนี้แบบ 5 Buckets · เป้าหมาย DSO &lt; 30 วัน · Bad Debt &lt; 2%</div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary btn-sm" onclick="openModal('modal-add-ar')">+ เพิ่มลูกหนี้</button>
+            <button class="btn btn-outline btn-sm" onclick="exportARCSV()">⬇ Export</button>
+          </div>
+        </div>
+        <div class="aging-grid" id="aging-summary"></div>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>ชื่อลูกค้า</th><th>เลขกรมธรรม์</th><th>บริษัทประกัน</th>
+            <th class="num">จำนวนเงิน</th><th>วันครบกำหนด</th>
+            <th class="num">วันค้าง</th><th>Bucket</th><th>สถานะ</th><th>ผู้ดูแล</th><th></th>
+          </tr></thead>
+          <tbody id="ar-tbody"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ══ TRUST ACCOUNT ══ -->
+    <section class="page" id="page-trust">
+      <div class="trust-warn-bar">
+        <strong>⚠️ คำเตือน — Trust Account:</strong>
+        เงินใน Trust Account เป็นเงินของลูกค้า ห้ามนำมาใช้เป็นเงินทุนหมุนเวียนของบริษัทโดยเด็ดขาด ตาม พ.ร.บ.ประกันวินาศภัย · การโอนเกิน 100,000 บาทต้องได้รับอนุมัติจาก 2 ท่าน · กระทบยอดทุกวันให้ผลต่าง = 0
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Trust Account — กระทบยอดรายวัน</div>
+            <div class="card-subtitle">บันทึกเงินเข้า-ออก Trust Account · Reconcile กับบัญชีบริษัท</div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary btn-sm" onclick="openModal('modal-add-trust')">+ บันทึกรายการ</button>
+            <button class="btn btn-outline btn-sm" onclick="exportTrustCSV()">⬇ Export</button>
+          </div>
+        </div>
+        <div id="trust-kpis" class="kpi-grid" style="grid-template-columns:repeat(3,1fr); margin-bottom:16px"></div>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>วันที่</th><th>รายการ</th>
+            <th class="num">รับเข้า</th><th class="num">จ่ายออก</th>
+            <th class="num">Balance Trust</th><th class="num">Balance บริษัท</th>
+            <th class="center">ผลต่าง</th><th>อนุมัติ (&gt;100K)</th><th class="center">สถานะ</th><th></th>
+          </tr></thead>
+          <tbody id="trust-tbody"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ══ EMPLOYEE COMMISSION ══ -->
+    <section class="page" id="page-employee">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Commission พนักงาน / AO</div>
+            <div class="card-subtitle">คำนวณค่าตอบแทนพนักงาน · หัก WHT 5% อัตโนมัติ · ตรวจสอบจ่ายซ้ำ</div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary btn-sm" onclick="openModal('modal-add-employee')">+ เพิ่มรายการ</button>
+            <button class="btn btn-outline btn-sm" onclick="exportEmployeeCSV()">⬇ Export</button>
+          </div>
+        </div>
+        <div id="employee-alert"></div>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>เดือน</th><th>ชื่อพนักงาน</th><th>รหัส</th>
+            <th class="num">ยอดขาย</th><th class="num">อัตรา %</th>
+            <th class="num">Commission</th><th class="num">WHT 5%</th>
+            <th class="num">รับสุทธิ</th><th>สถานะจ่าย</th><th class="center">ตรวจซ้ำ</th><th></th>
+          </tr></thead>
+          <tbody id="employee-tbody"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ══ VAT/WHT ══ -->
+    <section class="page" id="page-vat">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">ควบคุม VAT รายเดือน (ภ.พ.30)</div>
+            <div class="card-subtitle">Commission รับ VAT 7% · เบี้ยประกันยกเว้น VAT · Due: วันที่ 23 ของเดือนถัดไป</div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary btn-sm" onclick="openModal('modal-add-vat')">+ บันทึกเดือน</button>
+            <button class="btn btn-outline btn-sm" onclick="exportVATCSV()">⬇ Export</button>
+          </div>
+        </div>
+        <div id="vat-calendar" class="tax-calendar" style="margin-bottom:16px"></div>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>เดือน</th>
+            <th class="num">ยอดขาย (Base)</th><th class="num">Output VAT</th>
+            <th class="num">ยอดซื้อ</th><th class="num">Input VAT</th>
+            <th class="num">VAT ต้องจ่าย</th>
+            <th>Due PP30</th><th>วันยื่นจริง</th><th>เลขใบเสร็จ</th>
+            <th class="center">สถานะ</th><th></th>
+          </tr></thead>
+          <tbody id="vat-tbody"></tbody>
+        </table></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">ติดตาม WHT — ภาษีหัก ณ ที่จ่าย</div>
+            <div class="card-subtitle">ภ.ง.ด.1 (พนักงาน) · ภ.ง.ด.3 (Sub-agent 3%) · ภ.ง.ด.53 (บริษัทประกัน 1%) · Due: วันที่ 15</div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary btn-sm" onclick="openModal('modal-add-wht')">+ บันทึก WHT</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>เดือน</th><th>ประเภท ภ.ง.ด.</th><th>รายละเอียด</th>
+            <th class="num">ยอด WHT</th><th>Due</th><th>วันยื่น</th>
+            <th class="center">สถานะ</th><th></th>
+          </tr></thead>
+          <tbody id="wht-tbody"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ══ DOCUMENTS ══ -->
+    <section class="page" id="page-docs">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">บันทึกเอกสาร — Document Log</div>
+            <div class="card-subtitle">ตรวจสอบความครบถ้วนของเอกสารทุกกรมธรรม์ · ใบแจ้งหนี้ / ใบเสร็จ / AO-OV</div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary btn-sm" onclick="openModal('modal-add-doc')">+ เพิ่มรายการ</button>
+            <button class="btn btn-outline btn-sm" onclick="exportDocsCSV()">⬇ Export</button>
+          </div>
+        </div>
+        <div id="docs-filter" class="docs-filter-bar">
+          <button class="btn btn-outline btn-sm active-filter" onclick="filterDocs('all')">ทั้งหมด</button>
+          <button class="btn btn-outline btn-sm" onclick="filterDocs('incomplete')">⚠️ เอกสารขาด</button>
+          <button class="btn btn-outline btn-sm" onclick="filterDocs('complete')">✓ ครบแล้ว</button>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>เลขกรมธรรม์</th><th>บริษัทประกัน</th>
+            <th class="center">ใบแจ้งหนี้</th><th class="center">ใบเสร็จ</th>
+            <th class="center">AO/OV</th><th class="center">เอกสารอื่น</th>
+            <th class="center">ครบหรือไม่</th><th>หมายเหตุ</th><th></th>
+          </tr></thead>
+          <tbody id="docs-tbody"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ══ MONTH-END ══ -->
+    <section class="page" id="page-monthend">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Month-End Close Checklist</div>
+            <div class="card-subtitle" id="monthend-period">กำลังโหลด…</div>
+          </div>
+          <button class="btn btn-outline btn-sm" onclick="resetChecklist()">🔄 รีเซ็ตเดือนใหม่</button>
+        </div>
+
+        <div class="monthend-progress-box">
+          <div class="flex-between" style="margin-bottom:8px;">
+            <span class="fw-bold" id="monthend-progress-label">0/0 งาน</span>
+            <span id="monthend-pct" class="fw-bold text-success">0%</span>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-bar" id="monthend-bar" style="width:0%"></div>
+          </div>
+        </div>
+
+        <ul class="checklist" id="monthend-list"></ul>
+      </div>
+    </section>
+
+    <!-- ══ MASTER DATA ══ -->
+    <section class="page" id="page-master">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">บริษัทประกัน — Commission Rate</div>
+            <div class="card-subtitle">อัตราค่านายหน้าตามประเภทประกัน ชั้น 1 / ชั้น 2+ / ชั้น 3 / พ.ร.บ.</div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="openModal('modal-add-insurer')">+ เพิ่มบริษัท</button>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>รหัส</th><th>ชื่อบริษัทประกัน</th>
+            <th class="num">ชั้น 1 %</th><th class="num">ชั้น 2+ %</th>
+            <th class="num">ชั้น 3 %</th><th class="num">พ.ร.บ. %</th>
+            <th>รอบจ่าย</th><th>Account</th><th></th>
+          </tr></thead>
+          <tbody id="insurer-tbody"></tbody>
+        </table></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">พนักงาน / AO — Commission Rate</div>
+            <div class="card-subtitle">อัตราผลตอบแทนพนักงานและตัวแทน (AO) — ใช้อ้างอิงในการคำนวณ Commission</div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="openModal('modal-add-emp-master')">+ เพิ่มพนักงาน</button>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>รหัส</th><th>ชื่อ-สกุล</th><th>ประเภท</th>
+            <th class="num">Commission %</th><th>เงื่อนไข</th><th></th>
+          </tr></thead>
+          <tbody id="emp-master-tbody"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+  </div><!-- /page-content -->
+</div><!-- /main -->
+
+<!-- ═══════════════ MODALS ═══════════════ -->
+
+<!-- Commission -->
+<div class="modal-overlay" id="modal-add-commission">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">เพิ่มรายการ Commission</span>
+      <button class="modal-close" onclick="closeModal('modal-add-commission')">×</button>
+    </div>
+    <div class="modal-section">ข้อมูลรายการ</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">เดือน</label>
+        <input type="month" id="c-month" class="form-control">
+      </div>
+      <div class="form-group">
+        <label class="form-label">บริษัทประกัน</label>
+        <select id="c-insurer" class="form-control"><option value="">-- เลือก --</option></select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">ประเภทประกัน</label>
+        <select id="c-type" class="form-control">
+          <option>ชั้น 1</option><option>ชั้น 2+</option>
+          <option>ชั้น 3</option><option>พ.ร.บ.</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">เบี้ยสุทธิ (บาท)</label>
+        <input type="number" id="c-premium" class="form-control" placeholder="0.00" min="0" step="0.01">
+      </div>
+    </div>
+    <div class="modal-section">ยอดรับ</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Commission รับจริง (บาท)</label>
+        <input type="number" id="c-received" class="form-control" placeholder="0.00" min="0" step="0.01">
+      </div>
+      <div class="form-group">
+        <label class="form-label">หมายเหตุ</label>
+        <input type="text" id="c-note" class="form-control" placeholder="ถ้ามี">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-add-commission')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="saveCommission()">💾 บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- AR -->
+<div class="modal-overlay" id="modal-add-ar">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">เพิ่มลูกหนี้</span>
+      <button class="modal-close" onclick="closeModal('modal-add-ar')">×</button>
+    </div>
+    <div class="modal-section">ข้อมูลลูกค้า</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">ชื่อลูกค้า</label>
+        <input type="text" id="ar-name" class="form-control" placeholder="ชื่อ-สกุล / บริษัท">
+      </div>
+      <div class="form-group">
+        <label class="form-label">เลขกรมธรรม์</label>
+        <input type="text" id="ar-policy" class="form-control" placeholder="เลขกรมธรรม์">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">บริษัทประกัน</label>
+        <select id="ar-insurer" class="form-control"><option value="">-- เลือก --</option></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">จำนวนเงิน (บาท)</label>
+        <input type="number" id="ar-amount" class="form-control" placeholder="0.00" min="0" step="0.01">
+      </div>
+    </div>
+    <div class="modal-section">กำหนดชำระ & ผู้รับผิดชอบ</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">วันครบกำหนด</label>
+        <input type="date" id="ar-due" class="form-control">
+      </div>
+      <div class="form-group">
+        <label class="form-label">ผู้ดูแล</label>
+        <input type="text" id="ar-owner" class="form-control" placeholder="ชื่อผู้รับผิดชอบ">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">สถานะ</label>
+      <select id="ar-status" class="form-control">
+        <option value="ค้างชำระ">ค้างชำระ</option>
+        <option value="ชำระแล้ว">ชำระแล้ว</option>
+        <option value="ผ่อนชำระ">ผ่อนชำระ</option>
+      </select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-add-ar')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="saveAR()">💾 บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- Trust Account -->
+<div class="modal-overlay" id="modal-add-trust">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">บันทึกรายการ Trust Account</span>
+      <button class="modal-close" onclick="closeModal('modal-add-trust')">×</button>
+    </div>
+    <div class="modal-section">รายละเอียดรายการ</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">วันที่</label>
+        <input type="date" id="t-date" class="form-control">
+      </div>
+      <div class="form-group">
+        <label class="form-label">เลขเอกสาร</label>
+        <input type="text" id="t-voucher" class="form-control" placeholder="เลขที่เอกสาร">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">รายละเอียด</label>
+      <input type="text" id="t-desc" class="form-control" placeholder="รายละเอียดรายการ">
+    </div>
+    <div class="modal-section">ยอดเงิน</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">เงินเข้า Trust (Dr)</label>
+        <input type="number" id="t-dr" class="form-control" placeholder="0.00" min="0" step="0.01">
+      </div>
+      <div class="form-group">
+        <label class="form-label">เงินออก Trust (Cr)</label>
+        <input type="number" id="t-cr" class="form-control" placeholder="0.00" min="0" step="0.01">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Balance บัญชีบริษัท (สำหรับ Reconcile)</label>
+        <input type="number" id="t-co-balance" class="form-control" placeholder="0.00" step="0.01">
+      </div>
+      <div class="form-group">
+        <label class="form-label">อนุมัติโดย (กรณีเกิน 100,000 บาท)</label>
+        <input type="text" id="t-approver" class="form-control" placeholder="ชื่อผู้อนุมัติ">
+      </div>
+    </div>
+    <div id="trust-approval-warn" class="alert alert-warning" style="display:none">
+      ⚠️ รายการนี้เกิน 100,000 บาท — ต้องระบุชื่อผู้อนุมัติอย่างน้อย 2 ท่านตามระเบียบ Internal Control
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-add-trust')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="saveTrust()">💾 บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- Employee Commission -->
+<div class="modal-overlay" id="modal-add-employee">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">บันทึก Commission พนักงาน</span>
+      <button class="modal-close" onclick="closeModal('modal-add-employee')">×</button>
+    </div>
+    <div class="modal-section">ข้อมูลพนักงาน</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">เดือน</label>
+        <input type="month" id="emp-month" class="form-control">
+      </div>
+      <div class="form-group">
+        <label class="form-label">พนักงาน</label>
+        <select id="emp-name" class="form-control"><option value="">-- เลือก --</option></select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">ยอดขาย (เบี้ยสุทธิ) บาท</label>
+        <input type="number" id="emp-sales" class="form-control" placeholder="0.00" min="0" step="0.01" oninput="calcEmpComm()">
+      </div>
+      <div class="form-group">
+        <label class="form-label">อัตราคอมฯ %</label>
+        <input type="number" id="emp-rate" class="form-control" placeholder="0.00" min="0" max="100" step="0.01" oninput="calcEmpComm()">
+      </div>
+    </div>
+    <div class="modal-section">ผลการคำนวณ</div>
+    <div class="calc-box">
+      <div class="calc-box-item">
+        <div class="calc-box-label">Commission (อัตโนมัติ)</div>
+        <div id="emp-calc-comm" class="calc-box-value" style="color:var(--primary);">฿ 0.00</div>
+      </div>
+      <div class="calc-box-item">
+        <div class="calc-box-label">หัก WHT 5%</div>
+        <div id="emp-calc-wht" class="calc-box-value" style="color:var(--danger);">-฿ 0.00</div>
+      </div>
+      <div class="calc-box-item">
+        <div class="calc-box-label">รับสุทธิ</div>
+        <div id="emp-calc-net" class="calc-box-value" style="color:var(--success);">฿ 0.00</div>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">สถานะ</label>
+      <select id="emp-pay-status" class="form-control">
+        <option value="รอจ่าย">รอจ่าย</option>
+        <option value="จ่ายแล้ว">จ่ายแล้ว</option>
+      </select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-add-employee')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="saveEmployee()">💾 บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- VAT -->
+<div class="modal-overlay" id="modal-add-vat">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">บันทึก VAT รายเดือน (ภ.พ.30)</span>
+      <button class="modal-close" onclick="closeModal('modal-add-vat')">×</button>
+    </div>
+    <div class="modal-section">ยอดขาย-ซื้อ</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">เดือน</label>
+        <input type="month" id="vat-month" class="form-control" oninput="calcVAT()">
+      </div>
+      <div class="form-group">
+        <label class="form-label">ยอดขาย Base Amount (บาท)</label>
+        <input type="number" id="vat-sales" class="form-control" placeholder="0.00" min="0" step="0.01" oninput="calcVAT()">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">ยอดซื้อ Base Amount (บาท)</label>
+        <input type="number" id="vat-purchase" class="form-control" placeholder="0.00" min="0" step="0.01" oninput="calcVAT()">
+      </div>
+      <div class="form-group vat-result-box">
+        <div class="form-label">VAT ต้องจ่าย (อัตโนมัติ)</div>
+        <div id="vat-calc" class="vat-calc-value">฿ 0.00</div>
+        <div id="vat-due-label" class="text-muted" style="margin-top:4px; font-size:12px;"></div>
+      </div>
+    </div>
+    <div class="modal-section">การยื่นแบบ</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">วันยื่นจริง</label>
+        <input type="date" id="vat-filed" class="form-control">
+      </div>
+      <div class="form-group">
+        <label class="form-label">เลขที่ใบเสร็จ</label>
+        <input type="text" id="vat-receipt" class="form-control" placeholder="เลขที่ใบเสร็จ">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-add-vat')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="saveVAT()">💾 บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- WHT -->
+<div class="modal-overlay" id="modal-add-wht">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">บันทึก WHT — ภาษีหัก ณ ที่จ่าย</span>
+      <button class="modal-close" onclick="closeModal('modal-add-wht')">×</button>
+    </div>
+    <div class="modal-section">ข้อมูล WHT</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">เดือน</label>
+        <input type="month" id="wht-month" class="form-control">
+      </div>
+      <div class="form-group">
+        <label class="form-label">ประเภทแบบ</label>
+        <select id="wht-type" class="form-control">
+          <option>ภ.ง.ด.1 (พนักงาน)</option>
+          <option>ภ.ง.ด.3 (Sub-agent 3%)</option>
+          <option>ภ.ง.ด.53 (บริษัทประกัน 1%)</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">ยอด WHT (บาท)</label>
+        <input type="number" id="wht-amount" class="form-control" placeholder="0.00" min="0" step="0.01">
+      </div>
+      <div class="form-group">
+        <label class="form-label">รายละเอียด</label>
+        <input type="text" id="wht-desc" class="form-control" placeholder="รายละเอียด">
+      </div>
+    </div>
+    <div class="modal-section">การยื่นแบบ</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">วันยื่นจริง</label>
+        <input type="date" id="wht-filed" class="form-control">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-add-wht')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="saveWHT()">💾 บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- Documents -->
+<div class="modal-overlay" id="modal-add-doc">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">เพิ่มรายการเอกสาร</span>
+      <button class="modal-close" onclick="closeModal('modal-add-doc')">×</button>
+    </div>
+    <div class="modal-section">ข้อมูลกรมธรรม์</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">เลขกรมธรรม์</label>
+        <input type="text" id="doc-policy" class="form-control" placeholder="เลขกรมธรรม์">
+      </div>
+      <div class="form-group">
+        <label class="form-label">บริษัทประกัน</label>
+        <select id="doc-insurer" class="form-control"><option value="">-- เลือก --</option></select>
+      </div>
+    </div>
+    <div class="modal-section">เอกสารที่ได้รับ</div>
+    <div class="doc-checkbox-grid">
+      <label class="doc-checkbox-item">
+        <input type="checkbox" id="doc-invoice">
+        <span class="doc-checkbox-label">📄 ใบแจ้งหนี้</span>
+      </label>
+      <label class="doc-checkbox-item">
+        <input type="checkbox" id="doc-receipt">
+        <span class="doc-checkbox-label">🧾 ใบเสร็จรับเงิน</span>
+      </label>
+      <label class="doc-checkbox-item">
+        <input type="checkbox" id="doc-ao">
+        <span class="doc-checkbox-label">📋 AO / OV</span>
+      </label>
+      <label class="doc-checkbox-item">
+        <input type="checkbox" id="doc-other">
+        <span class="doc-checkbox-label">📎 เอกสารอื่นๆ</span>
+      </label>
+    </div>
+    <div class="form-group" style="margin-top:12px;">
+      <label class="form-label">หมายเหตุ</label>
+      <input type="text" id="doc-note" class="form-control" placeholder="หมายเหตุ (ถ้ามี)">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-add-doc')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="saveDoc()">💾 บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- Insurer Master -->
+<div class="modal-overlay" id="modal-add-insurer">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">เพิ่มบริษัทประกัน</span>
+      <button class="modal-close" onclick="closeModal('modal-add-insurer')">×</button>
+    </div>
+    <div class="modal-section">ข้อมูลบริษัท</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">รหัสบริษัท</label>
+        <input type="text" id="ins-id" class="form-control" placeholder="INS001">
+      </div>
+      <div class="form-group">
+        <label class="form-label">ชื่อบริษัทประกัน</label>
+        <input type="text" id="ins-name" class="form-control" placeholder="ชื่อบริษัท">
+      </div>
+    </div>
+    <div class="modal-section">อัตรา Commission (%)</div>
+    <div class="form-row" style="grid-template-columns:repeat(4,1fr);">
+      <div class="form-group">
+        <label class="form-label">ชั้น 1</label>
+        <input type="number" id="ins-r1" class="form-control" value="20" min="0" max="100" step="0.1">
+      </div>
+      <div class="form-group">
+        <label class="form-label">ชั้น 2+</label>
+        <input type="number" id="ins-r2" class="form-control" value="15" min="0" max="100" step="0.1">
+      </div>
+      <div class="form-group">
+        <label class="form-label">ชั้น 3</label>
+        <input type="number" id="ins-r3" class="form-control" value="12" min="0" max="100" step="0.1">
+      </div>
+      <div class="form-group">
+        <label class="form-label">พ.ร.บ.</label>
+        <input type="number" id="ins-r4" class="form-control" value="5" min="0" max="100" step="0.1">
+      </div>
+    </div>
+    <div class="modal-section">บัญชีและรอบการจ่าย</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">รอบจ่าย Commission</label>
+        <select id="ins-cycle" class="form-control">
+          <option>รายเดือน</option><option>รายไตรมาส</option><option>รายปี</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Account Code (1153-xx)</label>
+        <input type="text" id="ins-account" class="form-control" placeholder="1153-02">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-add-insurer')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="saveInsurer()">💾 บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- Employee Master -->
+<div class="modal-overlay" id="modal-add-emp-master">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">เพิ่มพนักงาน / AO</span>
+      <button class="modal-close" onclick="closeModal('modal-add-emp-master')">×</button>
+    </div>
+    <div class="modal-section">ข้อมูลพนักงาน</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">รหัสพนักงาน</label>
+        <input type="text" id="em-id" class="form-control" placeholder="EMP001">
+      </div>
+      <div class="form-group">
+        <label class="form-label">ชื่อ-สกุล</label>
+        <input type="text" id="em-name" class="form-control" placeholder="ชื่อ-สกุล">
+      </div>
+    </div>
+    <div class="modal-section">อัตราค่าตอบแทน</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">ประเภท</label>
+        <select id="em-type" class="form-control">
+          <option>พนักงานประจำ</option><option>AO (ตัวแทน)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Commission %</label>
+        <input type="number" id="em-rate" class="form-control" value="5" min="0" max="100" step="0.1">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">เงื่อนไขพิเศษ</label>
+      <input type="text" id="em-cond" class="form-control" placeholder="เงื่อนไข (ถ้ามี)">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-add-emp-master')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="saveEmpMaster()">💾 บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toast-container"></div>
+
+<!-- ═══════════════ SCRIPTS ═══════════════ -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="modules/storage.js"></script>
+<script src="modules/utils.js"></script>
+<script src="modules/tb.js"></script>
+<script src="modules/commission.js"></script>
+<script src="modules/ar.js"></script>
+<script src="modules/trust.js"></script>
+<script src="modules/vat.js"></script>
+<script src="modules/employee.js"></script>
+<script src="modules/docs.js"></script>
+<script src="modules/monthend.js"></script>
+<script src="modules/master.js"></script>
+<script src="modules/dashboard.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
